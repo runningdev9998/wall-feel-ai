@@ -324,11 +324,12 @@ def generate_preview_with_openai(
     api_key: Optional[str] = None
 ) -> Optional[Dict[str, Any]]:
     """
-    Generate wallpaper preview using OpenAI GPT-4 Vision + DALL-E 3
+    Generate wallpaper preview using OpenAI GPT-4 Vision + Python compositing
 
-    Like chatgpt.com:
-    1. GPT-4 Vision analyzes both images, detects wall, describes the composite
-    2. DALL-E 3 generates the final image using the description + room image
+    Approach:
+    1. GPT-4 Vision analyzes room + wallpaper, detects wall boundaries
+    2. Python composites wallpaper onto detected wall using PIL/Pillow
+    3. Returns realistic composite
     """
     try:
         import openai
@@ -349,80 +350,182 @@ def generate_preview_with_openai(
         logger.info(f"Downloading room image...")
         room_response = httpx.get(image_url, timeout=30)
         room_response.raise_for_status()
+        room_image = Image.open(BytesIO(room_response.content)).convert('RGB')
         room_base64 = base64.b64encode(room_response.content).decode('utf-8')
+        logger.info(f"Room image: {room_image.size}")
 
         logger.info(f"Downloading wallpaper image...")
         wallpaper_response = httpx.get(wallpaper_url, timeout=30)
         wallpaper_response.raise_for_status()
+        wallpaper_image = Image.open(BytesIO(wallpaper_response.content)).convert('RGB')
         wallpaper_base64 = base64.b64encode(wallpaper_response.content).decode('utf-8')
+        logger.info(f"Wallpaper image: {wallpaper_image.size}")
 
-        # Step 1: GPT-4 Vision analyzes both images
-        logger.info("Analyzing images with GPT-4 Vision...")
+        # Step 1: GPT-4 Vision detects wall boundaries
+        logger.info("Detecting wall with GPT-4 Vision...")
         analysis = client.chat.completions.create(
             model="gpt-4o",
             messages=[{
                 "role": "user",
                 "content": [
                     {"type": "text", "text": """
-I will give you two images:
-1. A room photo
-2. A wallpaper pattern
+Look at this room photo and wallpaper pattern.
 
-Your task:
-1. Identify the main wall in the room (position, size, lighting)
-2. Describe how the wallpaper would look applied to that wall
-3. Create a detailed prompt for DALL-E to generate the composite
+Identify the MAIN wall for wallpaper application and return its bounding box as percentages (0-100).
 
 Return ONLY JSON:
 {
-    "wall_position": "center-left wall, approximately 40% of image width",
-    "lighting": "natural light from window on left, soft shadows",
-    "dalle_prompt": "Photorealistic interior of [room style] with [wallpaper description] applied to the main wall, matching perspective and lighting"
+    "wall_detected": true,
+    "bbox": {
+        "x1_percent": 10,
+        "y1_percent": 15,
+        "x2_percent": 70,
+        "y2_percent": 75
+    },
+    "perspective": "front",
+    "description": "Main wall behind bed"
 }
+
+x1,y1 = top-left corner, x2,y2 = bottom-right corner
+Perspective: "front", "left", "right", or "angled"
 """},
                     {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{room_base64}"}},
                     {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{wallpaper_base64}"}}
                 ]
             }],
-            max_tokens=500,
+            max_tokens=300,
         )
 
         analysis_text = analysis.choices[0].message.content.strip()
-        logger.info(f"Analysis: {analysis_text[:200]}...")
+        logger.info(f"Wall analysis: {analysis_text[:200]}...")
 
         # Parse analysis
         import re
         json_match = re.search(r'\{[\s\S]*\}', analysis_text)
-        if json_match:
-            analysis_result = json.loads(json_match.group())
-            dalle_prompt = analysis_result.get("dalle_prompt", "Room with wallpaper on wall")
-        else:
-            dalle_prompt = "Photorealistic room with the shown wallpaper pattern applied to the main wall"
+        if not json_match:
+            logger.error("No JSON in response")
+            return None
 
-        # Step 2: DALL-E 3 generates the composite using room image as base
-        logger.info("Generating with DALL-E 3...")
+        result = json.loads(json_match.group())
 
-        dalle_response = client.images.edit(
-            model="dall-e-3",
-            image=BytesIO(room_response.content),
-            prompt=dalle_prompt + ". Apply the wallpaper pattern seamlessly to the wall. Match lighting and perspective exactly.",
-            n=1,
-            size="1024x1024",
+        if not result.get("wall_detected"):
+            logger.warning("No wall detected")
+            return None
+
+        bbox = result.get("bbox", {})
+        x1_pct = bbox.get("x1_percent", 10)
+        y1_pct = bbox.get("y1_percent", 15)
+        x2_pct = bbox.get("x2_percent", 70)
+        y2_pct = bbox.get("y2_percent", 75)
+        perspective = result.get("perspective", "front")
+        description = result.get("description", "Main wall")
+
+        logger.info(f"Wall: ({x1_pct}%,{y1_pct}%) to ({x2_pct}%,{y2_pct}%), perspective={perspective}")
+
+        # Step 2: Composite wallpaper onto wall
+        preview = composite_images(room_image, wallpaper_image,
+                                   x1_pct/100, y1_pct/100, x2_pct/100, y2_pct/100,
+                                   perspective)
+
+        # Step 3: Upload to R2
+        output = BytesIO()
+        preview.save(output, format='JPEG', quality=85)
+        output.seek(0)
+
+        from r2_client import r2_client
+        import uuid
+        filename = f"previews/{uuid.uuid4()}.jpg"
+
+        public_url = r2_client.upload_file(
+            file_data=output.getvalue(),
+            filename=filename,
+            content_type='image/jpeg'
         )
 
-        preview_url = dalle_response.data[0].url
-        logger.info(f"Preview generated: {preview_url}")
+        logger.info(f"Preview uploaded: {public_url}")
 
         return {
             "success": True,
-            "preview_url": preview_url,
-            "description": analysis_result.get("wall_position", "Wallpaper applied"),
-            "provider": "openai-dalle3"
+            "preview_url": public_url,
+            "description": description,
+            "provider": "openai-gpt4v"
         }
 
     except Exception as e:
         logger.error(f"OpenAI error: {str(e)}", exc_info=True)
         return None
+
+
+def composite_images(room: Image.Image, wallpaper: Image.Image,
+                     x1: float, y1: float, x2: float, y2: float,
+                     perspective: str = "front") -> Image.Image:
+    """
+    Composite wallpaper onto room image at specified wall region
+
+    Args:
+        room: Room photo (PIL Image)
+        wallpaper: Wallpaper pattern (PIL Image)
+        x1, y1, x2, y2: Wall boundaries as percentages (0-1)
+        perspective: "front", "left", "right", or "angled"
+
+    Returns:
+        Composite image with wallpaper applied
+    """
+    from PIL import Image, ImageEnhance
+    import numpy as np
+
+    # Get dimensions
+    room_w, room_h = room.size
+    wall_x1 = int(x1 * room_w)
+    wall_y1 = int(y1 * room_h)
+    wall_x2 = int(x2 * room_w)
+    wall_y2 = int(y2 * room_h)
+    wall_w = wall_x2 - wall_x1
+    wall_h = wall_y2 - wall_y1
+
+    if wall_w <= 0 or wall_h <= 0:
+        logger.warning("Invalid wall bounds, using defaults")
+        wall_x1, wall_y1 = int(room_w * 0.15), int(room_h * 0.2)
+        wall_x2, wall_y2 = int(room_w * 0.85), int(room_h * 0.75)
+        wall_w = wall_x2 - wall_x1
+        wall_h = wall_y2 - wall_y1
+
+    # Resize wallpaper to fit wall
+    wp = wallpaper.resize((wall_w, wall_h), Image.Resampling.LANCZOS)
+
+    # Apply perspective transform
+    if perspective == "left":
+        # Skew left
+        offset = int(wall_h * 0.1)
+        wp = wp.transform((wall_w, wall_h), Image.Transform.PERSPECTIVE,
+                         (1, 0, 0, 0, 1, 0, 0, offset/wall_h), Image.Resampling.BICUBIC)
+    elif perspective == "right":
+        # Skew right
+        offset = int(wall_h * 0.1)
+        wp = wp.transform((wall_w, wall_h), Image.Transform.PERSPECTIVE,
+                         (1, 0, 0, offset/wall_w, 1, 0, 0, 0), Image.Resampling.BICUBIC)
+
+    # Adjust brightness/contrast to match room lighting
+    enhancer = ImageEnhance.Brightness(wp)
+    wp = enhancer.enhance(0.85)  # Slightly darker
+    enhancer = ImageEnhance.Contrast(wp)
+    wp = enhancer.enhance(0.9)  # Slightly less contrast
+
+    # Create result as copy of room
+    result = room.copy()
+
+    # Paste wallpaper onto wall with blending
+    wall_region = result.crop((wall_x1, wall_y1, wall_x2, wall_y2))
+
+    # Simple alpha blend (85% wallpaper, 15% original for texture)
+    blended = Image.blend(wp, wall_region, 0.15)
+
+    # Paste back
+    result.paste(blended, (wall_x1, wall_y1))
+
+    logger.info(f"Composite created: wall region ({wall_x1},{wall_y1}) to ({wall_x2},{wall_y2})")
+
+    return result
 
 
 def generate_preview_with_gemini(
