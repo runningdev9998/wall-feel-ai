@@ -71,17 +71,16 @@ class StabilityClient:
             "Accept": "image/*"
         }
 
+        # Stability AI v2beta API expects specific field names
         files = {
-            "init_image": ("image.jpg", image_data, "image/jpeg"),
-            "mask_image": ("mask.png", mask_data, "image/png")
+            "image": ("image.png", image_data, "image/png"),
+            "mask": ("mask.png", mask_data, "image/png"),
         }
 
         data = {
-            "text_prompt": prompt,
-            "strength": strength,
-            "steps": 30,
-            "cfg_scale": 7.0,
-            "clip_guidance_preset": "FAST_BLUE"
+            "prompt": prompt,
+            "mode": "mask",  # Required when using a mask
+            "output_format": "png"  # or jpeg/webp
         }
 
         try:
