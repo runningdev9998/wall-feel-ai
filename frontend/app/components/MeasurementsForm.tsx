@@ -53,15 +53,15 @@ export default function MeasurementsForm({ onProceedToCheckout }: MeasurementsFo
 
   return (
     <div className="w-full max-w-2xl mx-auto">
-      <form onSubmit={handleSubmit} className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6">
+      <form onSubmit={handleSubmit} className="card p-6">
         {/* Dimensions */}
         <div className="mb-6">
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+          <h3 className="text-lg font-semibold mb-4" style={{ color: 'var(--text-primary)' }}>
             Wall Dimensions
           </h3>
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              <label className="block text-sm font-medium mb-2" style={{ color: 'var(--text-secondary)' }}>
                 Width (meters)
               </label>
               <input
@@ -71,12 +71,12 @@ export default function MeasurementsForm({ onProceedToCheckout }: MeasurementsFo
                 max="10"
                 value={width}
                 onChange={(e) => setWidth(e.target.value)}
-                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                className="w-full px-4 py-2 rounded-lg focus:outline-none transition-all input"
                 placeholder="3.2"
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              <label className="block text-sm font-medium mb-2" style={{ color: 'var(--text-secondary)' }}>
                 Height (meters)
               </label>
               <input
@@ -86,19 +86,19 @@ export default function MeasurementsForm({ onProceedToCheckout }: MeasurementsFo
                 max="10"
                 value={height}
                 onChange={(e) => setHeight(e.target.value)}
-                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                className="w-full px-4 py-2 rounded-lg focus:outline-none transition-all input"
                 placeholder="2.4"
               />
             </div>
           </div>
-          <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+          <p className="mt-2 text-xs" style={{ color: 'var(--text-muted)' }}>
             Measure your wall width and height in meters (0.5m - 10m)
           </p>
         </div>
 
         {/* Material Selection */}
         <div className="mb-6">
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+          <h3 className="text-lg font-semibold mb-4" style={{ color: 'var(--text-primary)' }}>
             Material Type
           </h3>
           <div className="space-y-3">
@@ -107,13 +107,11 @@ export default function MeasurementsForm({ onProceedToCheckout }: MeasurementsFo
               return (
                 <label
                   key={key}
-                  className={`
-                    flex items-start p-4 border-2 rounded-lg cursor-pointer transition-all
-                    ${material === key
-                      ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20'
-                      : 'border-gray-300 dark:border-gray-600 hover:border-gray-400 dark:hover:border-gray-500'
-                    }
-                  `}
+                  className="flex items-start p-4 border-2 rounded-lg cursor-pointer transition-all"
+                  style={{
+                    borderColor: material === key ? 'var(--text-primary)' : 'var(--border-light)',
+                    background: material === key ? 'var(--bg-secondary)' : 'var(--bg-card)'
+                  }}
                 >
                   <input
                     type="radio"
@@ -121,18 +119,18 @@ export default function MeasurementsForm({ onProceedToCheckout }: MeasurementsFo
                     value={key}
                     checked={material === key}
                     onChange={(e) => setMaterial(e.target.value as MaterialType)}
-                    className="mt-1 mr-3"
+                    className="mt-1 mr-3 accent-[var(--text-primary)]"
                   />
                   <div className="flex-1">
                     <div className="flex items-center justify-between mb-1">
-                      <span className="font-medium text-gray-900 dark:text-white">
+                      <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
                         {mat.name}
                       </span>
-                      <span className="text-sm font-semibold text-gray-700 dark:text-gray-300">
+                      <span className="text-sm font-semibold" style={{ color: 'var(--text-secondary)' }}>
                         {formatPrice(mat.price)}/m²
                       </span>
                     </div>
-                    <p className="text-sm text-gray-600 dark:text-gray-400">
+                    <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
                       {mat.description}
                     </p>
                   </div>
@@ -144,27 +142,27 @@ export default function MeasurementsForm({ onProceedToCheckout }: MeasurementsFo
 
         {/* Price Breakdown */}
         {pricing && (
-          <div className="mb-6 p-4 bg-gray-50 dark:bg-gray-700 rounded-lg">
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-3">
+          <div className="mb-6 p-4 rounded-xl" style={{ background: 'var(--bg-secondary)' }}>
+            <h3 className="text-lg font-semibold mb-3" style={{ color: 'var(--text-primary)' }}>
               Price Breakdown
             </h3>
             <div className="space-y-2 text-sm">
-              <div className="flex justify-between text-gray-700 dark:text-gray-300">
+              <div className="flex justify-between" style={{ color: 'var(--text-secondary)' }}>
                 <span>Wall area:</span>
-                <span>{pricing.area.toFixed(2)} m²</span>
+                <span style={{ color: 'var(--text-primary)' }}>{pricing.area.toFixed(2)} m²</span>
               </div>
-              <div className="flex justify-between text-gray-700 dark:text-gray-300">
+              <div className="flex justify-between" style={{ color: 'var(--text-secondary)' }}>
                 <span>Material cost:</span>
-                <span>{formatPrice(pricing.subtotal)}</span>
+                <span style={{ color: 'var(--text-primary)' }}>{formatPrice(pricing.subtotal)}</span>
               </div>
-              <div className="flex justify-between text-gray-700 dark:text-gray-300">
+              <div className="flex justify-between" style={{ color: 'var(--text-secondary)' }}>
                 <span>Waste allowance (10%):</span>
-                <span>{formatPrice(pricing.total - pricing.subtotal)}</span>
+                <span style={{ color: 'var(--text-primary)' }}>{formatPrice(pricing.total - pricing.subtotal)}</span>
               </div>
-              <div className="border-t border-gray-300 dark:border-gray-600 pt-2 mt-2">
-                <div className="flex justify-between text-lg font-bold text-gray-900 dark:text-white">
-                  <span>Total:</span>
-                  <span>{formatPrice(pricing.total)}</span>
+              <div className="border-t pt-2 mt-2" style={{ borderColor: 'var(--border-light)' }}>
+                <div className="flex justify-between text-lg font-bold">
+                  <span style={{ color: 'var(--text-primary)' }}>Total:</span>
+                  <span style={{ color: 'var(--text-primary)' }}>{formatPrice(pricing.total)}</span>
                 </div>
               </div>
             </div>
@@ -173,8 +171,8 @@ export default function MeasurementsForm({ onProceedToCheckout }: MeasurementsFo
 
         {/* Error Message */}
         {error && (
-          <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
-            <p className="text-sm text-red-800 dark:text-red-200">{error}</p>
+          <div className="mb-4 p-3 rounded-xl border" style={{ background: 'rgba(239, 68, 68, 0.1)', borderColor: '#ef4444' }}>
+            <p className="text-sm" style={{ color: 'var(--text-primary)' }}>{error}</p>
           </div>
         )}
 
@@ -182,14 +180,7 @@ export default function MeasurementsForm({ onProceedToCheckout }: MeasurementsFo
         <button
           type="submit"
           disabled={!pricing}
-          className={`
-            w-full px-6 py-3 rounded-lg font-semibold text-white text-lg
-            transition-all duration-200
-            ${pricing
-              ? 'bg-green-600 hover:bg-green-700 active:scale-95'
-              : 'bg-gray-400 cursor-not-allowed'
-            }
-          `}
+          className={`w-full px-6 py-3 rounded-lg font-semibold text-lg transition-all duration-200 btn-primary ${!pricing ? 'opacity-50 cursor-not-allowed' : ''}`}
         >
           Proceed to Checkout
         </button>
