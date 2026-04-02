@@ -35,9 +35,24 @@ interface WallpaperGridProps {
   selectedCategory?: string | null
   selectedStyles?: string[]
   selectedFeels?: string[]
+  // Pre-fetch props (optional - if provided, component uses pre-fetched data)
+  preFetchedData?: WallpaperDesign[]
+  isLoading?: boolean
+  error?: string | null
+  onRetry?: () => void
 }
 
-export default function WallpaperGrid({ onWallpaperSelect, selectedId, selectedCategory, selectedStyles, selectedFeels }: WallpaperGridProps) {
+export default function WallpaperGrid({
+  onWallpaperSelect,
+  selectedId,
+  selectedCategory,
+  selectedStyles,
+  selectedFeels,
+  preFetchedData,
+  isLoading: parentLoading,
+  error: parentError,
+  onRetry
+}: WallpaperGridProps) {
   const [designs, setDesigns] = useState<WallpaperDesign[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -47,10 +62,22 @@ export default function WallpaperGrid({ onWallpaperSelect, selectedId, selectedC
   const totalPages = Math.ceil(designs.length / ITEMS_PER_PAGE)
   const paginatedDesigns = designs.slice(currentPage * ITEMS_PER_PAGE, (currentPage + 1) * ITEMS_PER_PAGE)
 
+  // Use pre-fetched data if provided, otherwise fetch internally
+  const usePreFetch = preFetchedData !== undefined && parentLoading !== undefined
+
   useEffect(() => {
-    fetchCatalog()
+    if (usePreFetch) {
+      // Use pre-fetched data from parent
+      setDesigns(preFetchedData || [])
+      setLoading(parentLoading || false)
+      setError(parentError || null)
+    } else {
+      // Fetch internally (legacy mode)
+      fetchCatalog()
+    }
     setCurrentPage(0) // Reset pagination when filters change
-  }, [selectedCategory, selectedStyles, selectedFeels])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedCategory, selectedStyles, selectedFeels, preFetchedData, parentLoading, parentError, usePreFetch]) // fetchCatalog intentionally excluded
 
   const fetchCatalog = async () => {
     try {
@@ -129,7 +156,7 @@ export default function WallpaperGrid({ onWallpaperSelect, selectedId, selectedC
           </p>
         </div>
         <button
-          onClick={fetchCatalog}
+          onClick={onRetry || fetchCatalog}
           className="mt-3 text-sm font-medium btn-secondary py-2 px-4"
         >
           Try again
